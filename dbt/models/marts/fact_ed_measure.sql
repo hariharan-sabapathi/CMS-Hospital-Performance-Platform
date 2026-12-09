@@ -1,3 +1,5 @@
+{#- One row per hospital x ER measure (for that measure's reporting period). -#}
+
 with ed as (
     select * from {{ ref('stg_ed__throughput') }}
 ),
@@ -10,24 +12,25 @@ measure as (
     select measure_key, measure_id from {{ ref('dim_measure') }}
 ),
 
-annual_period as (
-    select fiscal_period_key from {{ ref('dim_fiscal_period') }} where domain = 'ed_annual'
-),
-
-rolling_period as (
-    select fiscal_period_key from {{ ref('dim_fiscal_period') }} where domain = 'ed_rolling12'
+period as (
+    select period_key, measure_id, start_date, end_date from {{ ref('dim_reporting_period') }}
 )
 
 select
     h.hospital_key,
     m.measure_key,
-    case when e.measure_id in ('EDV', 'OP_22') then a.fiscal_period_key else r.fiscal_period_key end as period_key,
+    p.period_key,
+    e.ccn,
+    e.measure_id,
     e.reported_value,
     e.score_raw,
+    e.score_available,
     e.sample_size,
     e.footnote_code
 from ed e
-join hospital h on e.ccn = h.ccn
-join measure m on e.measure_id = m.measure_id
-cross join annual_period a
-cross join rolling_period r
+inner join hospital h on e.ccn = h.ccn
+inner join measure m on e.measure_id = m.measure_id
+inner join period p
+    on e.measure_id = p.measure_id
+   and e.start_date = p.start_date
+   and e.end_date = p.end_date

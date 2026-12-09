@@ -1,0 +1,10 @@
+version: 2
+
+seeds:
+  - name: measure_reference
+    description: The 7 Emergency Department measures with a plain-English name, patient group, unit, and direction.
+    columns:
+      - name: measure_id
+        data_tests:
+          - not_null
+          - unique

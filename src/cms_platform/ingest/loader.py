@@ -1,18 +1,22 @@
 """
-Config-driven loader — the one ingestion engine for both CMS sources.
+Config-driven loader: the one validation engine for both CMS sources.
 
 Reads a source YAML (src/cms_platform/config/sources/*.yml), applies dtype
-hints *at CSV-read time* (not after — see the CCN bug note below), runs the
-validation engine, normalizes CCN columns, and lands the result to Bronze
-(data/bronze/*.csv).
+hints *at CSV-read time*, keeps only the columns the config declares, runs
+the validation rules, normalizes hospital IDs, and writes the result to
+data/bronze/<table>.csv. Nothing is written if a check fails, so an invalid
+file never reaches S3.
 
-The CCN bug this replaces: the original repo-3 loader called
-`pd.read_csv(path)` with no dtype hints. Facility ID is written unquoted in
-the raw CMS CSV (e.g. `010001`), so pandas' type inference reads it as an
-integer and silently drops the leading zero — every downstream join on CCN
-was then wrong. `dtype_hint: str` in a source config is passed straight into
-`read_csv(dtype=...)`, so the column is never given the chance to be
-inferred as numeric in the first place.
+Why dtype hints matter: CMS hospital IDs (CCNs) such as `010001` are written
+unquoted in the CMS CSV files. A plain `pd.read_csv(path)` infers the column
+as an integer and drops the leading zero (`10001`), and the ID then stops
+matching the other dataset. `dtype_hint: str` in a source config is passed
+straight into `read_csv(dtype=...)`, so the column is read as text from the
+first parse.
+
+Usage:
+    python -m cms_platform.ingest.loader                       # every config
+    python -m cms_platform.ingest.loader --source cms_ed       # one config
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from cms_platform.common.logging import get_logger
 from cms_platform.common.settings import PROJECT_ROOT, SOURCE_CONFIG_DIR
 from cms_platform.ingest.validate import (
     ValidationResult,
+    check_columns_present,
     run_schema_range_checks,
     run_validation_rules,
 )
@@ -52,8 +57,8 @@ def load_source_config(path: Path) -> dict[str, Any]:
 def _dtype_overrides(schema: dict[str, Any], column_map: dict[str, str] | None) -> dict[str, type]:
     """Build the `dtype=` mapping passed straight into pandas.read_csv.
 
-    This is what actually fixes the CCN bug: forcing string dtype at parse
-    time means pandas never gets to infer facility_id as an integer.
+    Forcing string dtype at parse time means pandas never gets the chance to
+    infer facility_id as an integer and drop its leading zero.
     """
     reverse_map = {v: k for k, v in (column_map or {}).items()}
     overrides: dict[str, type] = {}
@@ -65,8 +70,8 @@ def _dtype_overrides(schema: dict[str, Any], column_map: dict[str, str] | None) 
 
 
 def normalize_ccn(series: pd.Series) -> pd.Series:
-    """Zero-pad a CCN column to the canonical 6-character CMS Certification Number."""
-    return series.astype(str).str.strip().str.zfill(6)
+    """Zero-pad a CCN column to the 6-character CMS Certification Number. Missing values stay missing."""
+    return series.astype("string").str.strip().str.zfill(6)
 
 
 def _cast_schema(df: pd.DataFrame, schema: dict[str, Any]) -> pd.DataFrame:
@@ -78,7 +83,8 @@ def _cast_schema(df: pd.DataFrame, schema: dict[str, Any]) -> pd.DataFrame:
         if py_type is None:
             continue
         if spec["type"] == "string":
-            df[column] = df[column].astype(str).str.strip()
+            # "string" dtype keeps missing values as <NA> (astype(str) would turn them into "nan")
+            df[column] = df[column].astype("string").str.strip()
         else:
             df[column] = pd.to_numeric(df[column], errors="coerce")
             if spec["type"] == "int":
@@ -113,13 +119,22 @@ def load_table(table_config: dict[str, Any], table_name: str, halt_on_failure: b
         present = {k: v for k, v in column_map.items() if k in df.columns}
         df = df.rename(columns=present)
 
+    # A column the config expects but the file doesn't have (for example,
+    # renamed in a new CMS release) fails the run instead of silently
+    # landing an empty column.
+    missing_columns = [column for column in schema if column not in df.columns]
+
+    # Keep only the declared columns, in config order. The bronze file's
+    # column order is the column order of the Snowflake RAW table.
+    df = df[[column for column in schema if column in df.columns]]
     df = _cast_schema(df, schema)
 
     ccn_column = table_config.get("_is_ccn")
     if ccn_column and ccn_column in df.columns:
         df[ccn_column] = normalize_ccn(df[ccn_column])
 
-    results = run_validation_rules(df, table_config.get("validation", []))
+    results = [check_columns_present(missing_columns)]
+    results += run_validation_rules(df, table_config.get("validation", []))
     results += run_schema_range_checks(df, schema)
     failures = _log_results(results, table_name)
 
@@ -129,12 +144,12 @@ def load_table(table_config: dict[str, Any], table_name: str, halt_on_failure: b
     output_path = PROJECT_ROOT / table_config["output"]
     output_path.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(output_path, index=False)
-    LOGGER.info("Landed %d rows to %s", len(df), output_path)
+    LOGGER.info("Wrote %d validated rows to %s", len(df), output_path)
     return df
 
 
 def load_source(config_path: Path, halt_on_failure: bool = True) -> dict[str, pd.DataFrame]:
-    """Load every table declared in a source config and land each to Bronze."""
+    """Validate every table declared in a source config and write each to data/bronze/."""
     config = load_source_config(config_path)
     is_ccn = config.get("is_ccn")
 
@@ -147,7 +162,8 @@ def load_source(config_path: Path, halt_on_failure: bool = True) -> dict[str, pd
     for name, table_config in tables.items():
         table_config = dict(table_config)
         table_config["_is_ccn"] = is_ccn
-        results[name] = load_table(table_config, f"{config['source']}.{name}", halt_on_failure)
+        label = name if name == config["source"] else f"{config['source']}.{name}"
+        results[name] = load_table(table_config, label, halt_on_failure)
     return results
 
 
@@ -163,11 +179,11 @@ def load_all_sources(halt_on_failure: bool = True) -> dict[str, dict[str, pd.Dat
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run the config-driven CMS ingestion loader.")
-    parser.add_argument("--source", type=str, default=None, help="Load a single source by name (e.g. cms_hvbp).")
+    parser.add_argument("--source", type=str, default=None, help="Load a single source by name (e.g. cms_ed).")
     parser.add_argument(
         "--no-halt-on-failure",
         action="store_true",
-        help="Log validation failures but continue landing to Bronze.",
+        help="Log validation failures but still write the bronze file (for debugging only).",
     )
     return parser.parse_args()
 

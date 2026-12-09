@@ -1,0 +1,55 @@
+# =============================================================================
+# cms_hospital_info: Hospital General Information (CMS dataset xubh-q36u)
+# =============================================================================
+# One row per Medicare-registered hospital: name, address, hospital type,
+# ownership, whether it has emergency services, and the overall star rating.
+# Source: https://data.cms.gov/provider-data/dataset/xubh-q36u
+#
+# "Facility ID" is written unquoted in the CMS file (e.g. 010001), so it is
+# read as text (dtype_hint: str) to keep the leading zero.
+#
+# Only the columns listed under `schema` are kept, in this order. That order
+# is the column order of RAW.CMS_HOSPITAL_INFO in Snowflake.
+
+source: cms_hospital_info
+description: Hospital details used as the hospital dimension.
+file: data/raw/hospital_general_information.csv
+output: data/bronze/cms_hospital_info.csv
+key: [facility_id]
+is_ccn: facility_id
+
+# CMS column header -> snake_case name
+column_map:
+  "Facility ID": facility_id
+  "Facility Name": facility_name
+  "Address": address
+  "City/Town": city
+  "State": state
+  "ZIP Code": zip_code
+  "County/Parish": county
+  "Telephone Number": telephone_number
+  "Hospital Type": hospital_type
+  "Hospital Ownership": hospital_ownership
+  "Emergency Services": emergency_services
+  "Hospital overall rating": hospital_overall_rating
+  "Hospital overall rating footnote": hospital_overall_rating_footnote
+
+schema:
+  facility_id: {type: string, required: true, dtype_hint: str}
+  facility_name: {type: string, required: true}
+  address: {type: string, required: false}
+  city: {type: string, required: false}
+  state: {type: string, required: true}
+  zip_code: {type: string, required: false, dtype_hint: str}
+  county: {type: string, required: false}
+  telephone_number: {type: string, required: false}
+  hospital_type: {type: string, required: true}
+  hospital_ownership: {type: string, required: false}
+  emergency_services: {type: string, required: false}
+  hospital_overall_rating: {type: string, required: false}   # 1-5 or "Not Available"
+  hospital_overall_rating_footnote: {type: string, required: false, dtype_hint: str}
+
+validation:
+  - unique: [facility_id]
+  - not_null: [facility_id, facility_name, state, hospital_type]
+  - row_count_min: 4000

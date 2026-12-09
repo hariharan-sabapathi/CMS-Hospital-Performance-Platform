@@ -1,37 +1,73 @@
-# Data — generated/landed artifacts, not source
-data/bronze/
-data/curated/
-*.tmp_dir/
+# -----------------------------
+# Environment variables
+# -----------------------------
+.env
+.env.*
+!.env.example
 
+# -----------------------------
+# Snowflake key pair (never commit)
+# -----------------------------
+keys/*
+!keys/.gitkeep
+*.p8
+*.pem
+*.key
+
+# -----------------------------
+# Data (Airflow downloads it; never committed)
+# -----------------------------
+data/raw/
+data/standardized/
+data/bronze/
+*.part
+
+# -----------------------------
+# Python
+# -----------------------------
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.log
+*.tmp
+
+# -----------------------------
 # dbt
+# -----------------------------
 dbt/target/
 dbt/dbt_packages/
 dbt/logs/
 dbt/package-lock.yml
 dbt/.user.yml
-dbt/*.duckdb
-dbt/*.duckdb.wal
 
-# Python
-__pycache__/
-*.pyc
-.venv/
-venv/
-*.egg-info/
-.pytest_cache/
-.ruff_cache/
+# -----------------------------
+# Airflow
+# -----------------------------
+airflow/logs/
+airflow/airflow.db
+airflow/standalone_admin_password.txt
 
-# Spark
-spark-warehouse/
-derby.log
-metastore_db/
+# -----------------------------
+# Docker
+# -----------------------------
+*.pid
+*.sock
 
-# OS / IDE
-.DS_Store
-.idea/
-
+# -----------------------------
 # Power BI
+# -----------------------------
 *.pbix.bak
 
-# Secrets
-.env
+# -----------------------------
+# System files and IDE settings
+# -----------------------------
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

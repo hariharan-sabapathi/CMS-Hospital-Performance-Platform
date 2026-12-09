@@ -1,41 +1,68 @@
 version: 2
 
 models:
-  - name: stg_hvbp__scores
-    description: Standardized, renamed HVBP Total Performance Score + domain scores, one row per hospital per fiscal year (FY2026 only in this build).
-    tests:
-      - dbt_utils.unique_combination_of_columns:
-          arguments:
-            combination_of_columns: [ccn, fiscal_year]
-    columns:
-      - name: ccn
-        description: 6-character CMS Certification Number, zero-padded.
-        tests:
-          - not_null
-      - name: fiscal_year
-        tests:
-          - not_null
-      - name: total_performance_score
-        tests:
-          - not_null
-
   - name: stg_hospital__attributes
-    description: Standardized ED-domain hospital reference table (facility name, address, state), one row per CCN.
+    description: Hospital General Information, typed and cleaned. One row per hospital (CCN).
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "length(ccn) = 6"
     columns:
       - name: ccn
-        tests:
+        description: 6-character CMS Certification Number (hospital ID), left-padded with zeros.
+        data_tests:
           - not_null
           - unique
+      - name: state
+        data_tests:
+          - not_null
+      - name: hospital_type
+        data_tests:
+          - not_null
+      - name: has_emergency_services
+        data_tests:
+          - not_null
+      - name: overall_rating
+        description: CMS overall star rating 1-5 (NULL when "Not Available"). Shown in dim_hospital only; not used in any comparison.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
 
   - name: stg_ed__throughput
-    description: Standardized ED throughput measure readings (EDV, OP_18a-d, OP_22, OP_23), one row per hospital per measure per reporting window.
+    description: Emergency Department measure readings, one row per hospital per measure.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "length(ccn) = 6"
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [ccn, measure_id]
     columns:
       - name: ccn
-        tests:
+        data_tests:
           - not_null
       - name: measure_id
-        tests:
+        data_tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["EDV", "OP_18a", "OP_18b", "OP_18c", "OP_18d", "OP_22", "OP_23"]
+      - name: start_date
+        data_tests:
+          - not_null
+      - name: end_date
+        data_tests:
+          - not_null
+      - name: score_available
+        data_tests:
+          - not_null
+      - name: reported_value
+        description: Numeric value (minutes or percent). NULL for EDV and when CMS reports "Not Available".
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: ">= 0"
+              config:
+                where: "reported_value is not null"

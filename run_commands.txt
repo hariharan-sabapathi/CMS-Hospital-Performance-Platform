@@ -1,0 +1,103 @@
+COMMAND CHEAT SHEET  (full explanations: SETUP_GUIDE.md)
+=========================================================
+Run everything from the project folder, in the VS Code terminal
+(Terminal -> New Terminal). Windows commands are shown in [brackets]
+where they differ.
+
+--- one-time setup (your computer) ---
+python -m venv .venv
+source .venv/bin/activate                    [Windows: .venv\Scripts\Activate.ps1]
+pip install -e ".[dev]"
+cp .env.example .env                         [Windows: copy .env.example .env]
+python scripts/generate_snowflake_keypair.py (copy the printed public key)
+
+--- one-time setup (AWS + Snowflake, see SETUP_GUIDE.md steps 2-4) ---
+AWS S3: create bucket <BUCKET_NAME> (same region as Snowflake)
+AWS IAM: policy from aws/s3-writer-policy.json, user cms-s3-writer, access key -> .env
+Snowsight worksheet: snowflake/01_setup_account.sql          (ACCOUNTADMIN, paste public key)
+AWS IAM: policy from aws/snowflake-read-policy.json, role snowflake-cms-s3-read-role
+Snowsight worksheet: snowflake/02_storage_integration.sql    (ACCOUNTADMIN, copy DESC INTEGRATION values)
+AWS IAM: role trust policy from aws/snowflake-trust-policy.json
+Snowsight worksheet: snowflake/03_stage_and_raw_tables.sql   (CMS_ROLE)
+
+--- every session ---
+source .venv/bin/activate                    [Windows: .venv\Scripts\Activate.ps1]
+set -a; source .env; set +a                  (only needed for Snowflake commands outside Docker)
+  [Windows PowerShell, one line:
+   Get-Content .env | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object { $k,$v = $_ -split '=',2; Set-Item "env:$($k.Trim())" ($v -replace '\s+#.*$','').Trim() }]
+
+--- code checks (no cloud needed) ---
+ruff check .
+pytest -v
+
+--- pipeline steps by hand (no cloud needed except the Snowflake check) ---
+python -m cms_platform.ingest.check_updates --catalog-only   (CMS catalog dates, no Snowflake)
+python -m cms_platform.ingest.check_updates                  (also reads RAW.CMS_LOAD_STATE: tests your Snowflake login)
+python -m cms_platform.ingest.download                       (data/raw/*.csv)
+python -m cms_platform.ingest.standardize_ed                 (data/standardized/ed_measures_standardized.csv)
+python -m cms_platform.ingest.loader                         (validates both, writes data/bronze/*.csv)
+python -m cms_platform.ingest.loader --source cms_ed         (one source only)
+
+--- manual load (optional test before Airflow, SETUP_GUIDE.md step 4.6) ---
+upload data/bronze/cms_hospital_info.csv -> s3://<BUCKET_NAME>/raw/cms_hospital_info/date=2026-01-01/
+upload data/bronze/cms_ed_measures.csv   -> s3://<BUCKET_NAME>/raw/cms_ed_measures/date=2026-01-01/
+Snowsight worksheet (CMS_ROLE):
+  USE ROLE CMS_ROLE; USE WAREHOUSE CMS_WH; USE DATABASE CMS_DB;
+  LIST @RAW.CMS_STAGE;
+  TRUNCATE TABLE RAW.CMS_HOSPITAL_INFO;
+  COPY INTO RAW.CMS_HOSPITAL_INFO (FACILITY_ID, FACILITY_NAME, ADDRESS, CITY, STATE, ZIP_CODE, COUNTY,
+      TELEPHONE_NUMBER, HOSPITAL_TYPE, HOSPITAL_OWNERSHIP, EMERGENCY_SERVICES, HOSPITAL_OVERALL_RATING,
+      HOSPITAL_OVERALL_RATING_FOOTNOTE, SOURCE_FILE, LOADED_AT)
+  FROM (SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, METADATA$FILENAME, CURRENT_TIMESTAMP()
+        FROM @RAW.CMS_STAGE/cms_hospital_info/date=2026-01-01/)
+  FILE_FORMAT = (FORMAT_NAME = 'RAW.CMS_CSV') ON_ERROR = 'ABORT_STATEMENT';
+  TRUNCATE TABLE RAW.CMS_ED_MEASURES;
+  COPY INTO RAW.CMS_ED_MEASURES (FACILITY_ID, MEASURE_ID, MEASURE_NAME, START_DATE, END_DATE, SCORE_NUMERIC,
+      SCORE_RAW, SCORE_AVAILABLE, SAMPLE_SIZE, FOOTNOTE, SOURCE_FILE, LOADED_AT)
+  FROM (SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, METADATA$FILENAME, CURRENT_TIMESTAMP()
+        FROM @RAW.CMS_STAGE/cms_ed_measures/date=2026-01-01/)
+  FILE_FORMAT = (FORMAT_NAME = 'RAW.CMS_CSV') ON_ERROR = 'ABORT_STATEMENT';
+
+--- run dbt from your computer (needs .env loaded) ---
+export DBT_PROFILES_DIR=$PWD/dbt SNOWFLAKE_PRIVATE_KEY_PATH=$PWD/keys/rsa_key.p8
+  [Windows: $env:DBT_PROFILES_DIR = "$PWD\dbt"; $env:SNOWFLAKE_PRIVATE_KEY_PATH = "$PWD\keys\rsa_key.p8"]
+cd dbt
+dbt debug                                    (must end with "All checks passed!")
+dbt deps
+dbt source freshness
+dbt build                                    (11 models, 1 seed, 73 tests)
+dbt build --select mart_er_time_vs_peers+    (one model and everything after it)
+dbt parse                                    (what CI runs: no connection needed)
+cd ..
+
+--- Airflow (Docker) ---
+docker compose up -d --build                 (first start takes a few minutes)
+docker ps                                    (shows cms-airflow)
+docker logs -f cms-airflow                   (Ctrl+C to stop following)
+http://localhost:8080   (admin / AIRFLOW_ADMIN_PASSWORD) -> unpause + trigger "cms_hospital_pipeline"
+
+--- trigger from the command line ---
+docker exec cms-airflow airflow dags unpause cms_hospital_pipeline
+docker exec cms-airflow airflow dags trigger cms_hospital_pipeline
+docker exec cms-airflow airflow dags trigger cms_hospital_pipeline --conf '{"force_reload": true}'
+  [Windows PowerShell: --conf '{\"force_reload\": true}']
+docker exec cms-airflow airflow dags list-runs -d cms_hospital_pipeline
+docker exec cms-airflow airflow tasks states-for-dag-run cms_hospital_pipeline <run_id>
+
+--- run dbt by hand inside the Airflow container ---
+docker exec -it cms-airflow bash -c "cd /opt/airflow/project/dbt && \$DBT_BIN debug"
+docker exec -it cms-airflow bash -c "cd /opt/airflow/project/dbt && \$DBT_BIN build"
+
+--- validation queries (Snowsight worksheet, read-only) ---
+snowflake/04_validation_queries.sql
+SELECT * FROM CMS_DB.RAW.CMS_LOAD_STATE ORDER BY LOADED_AT DESC;
+LIST @CMS_DB.RAW.CMS_STAGE;
+
+--- stop ---
+docker compose down
+(pause the DAG in the UI if you leave Airflow running)
+
+--- rotate the Snowflake key ---
+delete keys/rsa_key.p8 and keys/rsa_key.pub
+python scripts/generate_snowflake_keypair.py
+Snowsight: ALTER USER CMS_SVC SET RSA_PUBLIC_KEY='<new public key>';

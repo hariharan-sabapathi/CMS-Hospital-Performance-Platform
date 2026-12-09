@@ -1,23 +1,18 @@
-# Committed (not .example) on purpose: the default `duckdb` target needs no
-# credentials, so `dbt run --profiles-dir .` works for anyone who clones the
-# repo. The `snowflake` target is the documented production alternate — set
-# DBT_TARGET=snowflake plus the SNOWFLAKE_* env vars to use it; nothing in
-# the models changes between targets.
+# dbt connection to Snowflake. All values come from environment variables
+# (set in .env; docker-compose.yaml passes them into the Airflow container).
+# Login is key-pair only: no password anywhere.
 cms_platform:
-  target: "{{ env_var('DBT_TARGET', 'duckdb') }}"
+  target: dev
   outputs:
-    duckdb:
-      type: duckdb
-      path: "{{ env_var('CMS_DUCKDB_PATH', 'cms_platform.duckdb') }}"
-      threads: 4
-
-    snowflake:
+    dev:
       type: snowflake
-      account: "{{ env_var('SNOWFLAKE_ACCOUNT', '') }}"
-      user: "{{ env_var('SNOWFLAKE_USER', '') }}"
-      password: "{{ env_var('SNOWFLAKE_PASSWORD', '') }}"
-      role: "{{ env_var('SNOWFLAKE_ROLE', 'TRANSFORMER') }}"
-      database: "{{ env_var('SNOWFLAKE_DATABASE', 'CMS_PLATFORM') }}"
-      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'CMS_PLATFORM_WH') }}"
-      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'ANALYTICS') }}"
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'CMS_ROLE') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'CMS_WH') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'CMS_DB') }}"
+      # Default schema. Each model folder gets its own schema, see dbt_project.yml.
+      schema: ANALYTICS
       threads: 4
+      client_session_keep_alive: false

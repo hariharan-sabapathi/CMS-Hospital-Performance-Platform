@@ -2,8 +2,8 @@
 Generic, config-driven validation engine.
 
 Rules are declared in a source YAML's `validation:` list and evaluated
-against the DataFrame after schema casting. Never raises by itself — callers
-decide whether a failed check halts the pipeline (see loader.py).
+against the DataFrame after schema casting. Never raises by itself: the
+caller (loader.py) decides whether a failed check stops the run.
 """
 
 from __future__ import annotations
@@ -19,6 +19,16 @@ class ValidationResult:
     passed: bool
     failure_count: int
     details: str
+
+
+def check_columns_present(missing_columns: list[str]) -> ValidationResult:
+    """Every column declared in the config's schema must exist in the file."""
+    return ValidationResult(
+        check_name="columns_present",
+        passed=not missing_columns,
+        failure_count=len(missing_columns),
+        details=f"missing columns: {missing_columns}" if missing_columns else "all declared columns present",
+    )
 
 
 def check_unique(df: pd.DataFrame, columns: list[str]) -> ValidationResult:

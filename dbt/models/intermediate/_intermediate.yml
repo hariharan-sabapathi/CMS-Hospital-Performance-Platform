@@ -2,11 +2,44 @@ version: 2
 
 models:
   - name: int_hospital_ed_summary
-    description: One row per hospital (CCN), ED throughput measures pivoted wide from stg_ed__throughput.
+    description: One row per hospital, the ER measures pivoted wide from stg_ed__throughput.
     columns:
       - name: ccn
-        tests:
+        data_tests:
           - not_null
           - unique
-      - name: ed_boarding_time_minutes
-        description: "Boarding-time proxy: OP_18d, median minutes before transfer to another facility. No dedicated CMS boarding-time measure exists in this measure set — see model docs."
+      - name: ed_volume_group
+        description: CMS ER volume group (EDV). NULL when CMS reports "Not Available".
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["low", "medium", "high", "very high"]
+      - name: er_minutes_discharged
+        description: OP_18b, median time in the ER from arrival to departure for discharged patients (main measure).
+
+  - name: int_hospital_peer_group
+    description: >
+      One row per comparable hospital (has emergency services and an ER
+      volume group). Peer group = hospital type + ER volume group, falling
+      back to hospital type only when the group has fewer than
+      var('peer_group_min_size') hospitals.
+    columns:
+      - name: ccn
+        data_tests:
+          - not_null
+          - unique
+      - name: peer_group
+        data_tests:
+          - not_null
+      - name: peer_group_size
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: ">= 1"
+      - name: ed_volume_group
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["low", "medium", "high", "very high"]

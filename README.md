@@ -1,810 +1,444 @@
 # CMS Hospital Performance Platform
 
-A data platform that combines two CMS healthcare datasets:
+![Snowflake](https://img.shields.io/badge/Snowflake-29B5E8?style=flat&logo=snowflake&logoColor=white)
+![dbt](https://img.shields.io/badge/dbt-FF694B?style=flat&logo=dbt&logoColor=white)
+![Apache
+Airflow](https://img.shields.io/badge/Apache%20Airflow-017CEE?style=flat&logo=apacheairflow&logoColor=white)
+![AWS
+S3](https://img.shields.io/badge/AWS%20S3-569A31?style=flat&logo=amazons3&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3776AB?style=flat&logo=python&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat&logo=docker&logoColor=white)
+![Power
+BI](https://img.shields.io/badge/Power%20BI-F2C811?style=flat&logo=powerbi&logoColor=black)
 
-- **CMS Hospital Value-Based Purchasing (HVBP)** — financial and hospital performance data
-- **CMS Inpatient Quality Reporting (IQR)** — Emergency Department performance data
+------------------------------------------------------------------------
 
-The project puts both datasets through one ingestion system, stores them in a dbt data warehouse, and provides a FastAPI read API and Power BI dashboards.
+## Project Overview
 
-The project also identifies and fixes a real hospital ID data problem and performs an analysis comparing Emergency Department boarding time with HVBP performance.
+> **Where are emergency room waits longest, and which kinds of hospitals
+> have them? And how much faster could each hospital be if it matched
+> similar hospitals?**
 
----
+This project is built for **hospital leaders** who want to compare their
+emergency room (ER) with similar hospitals: are we slower than other
+high-volume acute care hospitals, by how many minutes, and for which
+patient group?
+
+It combines two public datasets from CMS (the Centers for Medicare &
+Medicaid Services), joined by hospital ID: **Hospital General
+Information** (one row per hospital: type, ownership, state, emergency
+services) and the **Emergency Department measures** of **Timely and
+Effective Care**. Airflow pulls both files from data.cms.gov on a
+schedule, only when CMS publishes new data, validates them before they
+reach Amazon S3, loads them into Snowflake, and dbt builds a tested star
+schema and three answer tables for Power BI.
+
+**What the ER time measures mean.** The OP_18 measures are the **median
+time patients spend in the emergency department, from arrival to
+departure**. That is the whole ER visit, not the wait before being seen.
+This README calls it "time in the ER".
+
+## Key Findings
+
+From the validated run on the CMS release of October 2026. ER times
+(OP_18a-d) cover **January-December 2025**. The main measure is
+**OP_18b**: time in the ER for discharged patients.
+
+-   **Longest and shortest by state:** Among the 48 states with at least
+    10 hospitals compared, the median time in the ER is longest in
+    **Maryland (236 min)**, Rhode Island (217.5), Massachusetts (212)
+    and New York (207). It is shortest in **North Dakota (104 min)**,
+    South Dakota (114), Nebraska (117) and Kansas (119). In Maryland,
+    87% of hospitals are slower than their peer-group median.
+-   **Busier ERs are slower:** The median for acute care hospitals is
+    **170 min**, against **114 min** for critical access hospitals.
+    Within acute care, time in the ER rises with ER volume: **134 min**
+    (low), 168 (medium), 191 (high) and **193** (very high).
+-   **How much faster hospitals could be:** 1,774 of 3,608 hospitals
+    (49%) are slower than similar hospitals. If each matched its peer
+    median, the median hospital among them would be **25 minutes
+    faster** per discharged patient. One in ten would be at least **71
+    minutes** faster, and the largest gap is **201 minutes**.
+-   **Patient groups:** Across hospitals, the median time in the ER is
+    **294 min for transferred patients** (OP_18d), **245 min for mental
+    health patients** (OP_18c), 157 min for all patients (OP_18a) and
+    152 min for discharged patients (OP_18b). At the 2,723 hospitals
+    that report both, mental health patients spend a median **80
+    minutes longer** than discharged patients, and longer at 92% of
+    those hospitals.
+
+`snowflake/04_validation_queries.sql` (section 8) reproduces these
+numbers.
 
 ## Architecture
 
-```text
-CMS HVBP                         CMS IQR Emergency Department Data
-     |                                      |
-     |                              PySpark processing
-     |                                      |
-     +---------------+----------------------+
-                     |
-                     v
-             Config-driven loader
-              (ingest/loader.py)
-                     |
-          Two YAML source configurations
-          - cms_hvbp.yml
-          - cms_iqr.yml
-                     |
-                     v
-              Bronze CSV layer
-                     |
-                     v
-                dbt staging
-                     |
-                     v
-             dbt intermediate
-                     |
-                     v
-                 dbt marts
-                     |
-                     v
-              FastAPI read API
-                     |
-                     v
-               Power BI dashboards
+![Architecture](docs/architecture.png)
+
+**Pipeline flow**
+
+1.  **Data Sources** -- Two public CMS datasets on data.cms.gov:
+    Hospital General Information and Timely and Effective Care --
+    Hospital.
+2.  **Ingestion & Validation** -- Python reads each dataset's catalog
+    metadata, downloads the files only when CMS published new data,
+    keeps the Emergency Department rows (pandas), and validates both
+    files against YAML configs. Nothing invalid moves on.
+3.  **Data Storage** -- The validated files land in Amazon S3 under one
+    dated folder per run.
+4.  **Data Warehouse** -- Snowflake loads the files into RAW tables with
+    `COPY INTO`, through a storage integration and an external stage.
+5.  **Data Processing** -- dbt builds staging, intermediate and mart
+    layers in Snowflake, with tests, ending in a star schema and three
+    answer tables.
+6.  **Analytics** -- Power BI reads the marts: ER time by state, by
+    hospital type, and each hospital against similar hospitals.
+
+**Orchestration** -- One Airflow DAG, running in Docker, runs every step
+in order once a month and skips the run when nothing changed.
+
+See [`docs/architecture_detailed.png`](docs/architecture_detailed.png)
+for a more detailed diagram.
+
+## Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| Python (pandas, requests) | Reads the CMS catalog, downloads and standardizes the files, validates them |
+| Amazon S3 and IAM | Stores the validated files; least-privilege writer user and read role |
+| Snowflake | Loads the files with `COPY INTO` and stores every layer |
+| dbt (with `dbt_utils`) | SQL transformations, star schema, peer benchmarking and data tests |
+| Apache Airflow | Schedules and orchestrates the whole pipeline |
+| Docker Compose | Runs Airflow locally |
+| SQL | Snowflake setup, loading, models and validation queries |
+| Power BI | Dashboard on the mart tables |
+| GitHub Actions | CI: `ruff`, `pytest`, `dbt parse` |
+
+## Key Features
+
+-   **Reloads only when CMS publishes new data:** The first task reads
+    the CMS catalog metadata, compares each dataset's last-updated date
+    with the last one loaded, and skips the run if nothing changed.
+    Download links also come from the catalog, never hard-coded.
+-   **Config-driven validation:** One loader checks both sources against
+    YAML configs (columns, types, required fields, keys) before anything
+    is uploaded.
+-   **S3 landing and Snowflake loading:** Files land in dated S3 folders
+    and load into Snowflake with `COPY INTO`. Every raw row keeps its
+    source file and load time.
+-   **Layered data models:** dbt builds staging, intermediate, and mart
+    layers, ending in a star schema and three answer tables.
+-   **Peer benchmarking:** Each hospital is compared with the median of
+    similar hospitals (same hospital type and ER volume), showing how
+    many minutes faster it could be.
+-   **Hospital ID protection:** Hospital IDs are kept as 6-character
+    text at every layer, so IDs with leading zeros still match across
+    datasets.
+-   **Orchestration with Airflow:** One DAG checks for updates,
+    downloads, validates, uploads, loads, and builds the dbt models,
+    with retries.
+-   **Credential separation:** Uses environment variables, Snowflake
+    key-pair authentication, and an AWS storage integration rather than
+    embedding credentials in SQL files.
+-   **Data quality:** Includes 73 dbt tests and source freshness checks.
+    All 73 passed during the validated project run.
+
+## Why Airflow
+
+CMS republishes these files a few times a year, and the pipeline crosses
+four systems: the CMS website, S3, Snowflake and dbt. Airflow schedules
+the run, retries a failed step such as a download timeout, skips the run
+when CMS has not changed the data, and keeps a history of every run. The
+load-state table is written only by the last task, so a run that fails
+part-way is simply retried in full next time.
+
+## Data Model
+
+dbt builds four layers in `CMS_DB`:
+
+-   **STAGING** (views): `stg_hospital__attributes`,
+    `stg_ed__throughput` -- types cast, IDs padded, "Not Available"
+    turned into NULL.
+-   **INTERMEDIATE** (views): `int_hospital_ed_summary` (one row per
+    hospital, the ER measures side by side) and
+    `int_hospital_peer_group` (each comparable hospital's peer group).
+-   **MARTS** (tables), a star schema:
+    -   `dim_hospital` -- one row per hospital: details, ER volume
+        group, peer group and coverage flags.
+    -   `dim_measure` -- the 7 ER measures: name, patient group, unit,
+        lower-is-better.
+    -   `dim_reporting_period` -- each measure's start and end date.
+    -   `fact_ed_measure` -- hospital x measure: value and availability.
+-   **MARTS**, the three answer tables:
+    -   `mart_er_time_vs_peers` -- each hospital's value, peer median,
+        gap, and minutes faster if it matched similar hospitals.
+    -   `mart_er_time_by_state` -- median and percentiles per state, and
+        the share of hospitals slower than their peers.
+    -   `mart_er_time_by_hospital_type` -- median and percentiles by
+        hospital type, ER volume group and ownership.
+
+## How "Similar Hospitals" Is Defined
+
+A hospital is compared only if it has emergency services and CMS reports
+its ER volume group (EDV: low, medium, high or very high). Its **peer
+group** is its hospital type plus its ER volume group, for example
+"Acute Care Hospitals · high". If that group has fewer than 10
+hospitals (the dbt variable `peer_group_min_size`), the hospital is
+compared with all hospitals of its type instead. For each measure,
+**gap = hospital value − peer-group median**, using only hospitals
+with a reported value. **Minutes faster if it matched similar
+hospitals** is the gap when it is positive, and 0 otherwise.
+
+## Data Issues Found and Fixed
+
+The two CMS datasets are real public data. Profiling them showed these
+problems, and the pipeline handles each one:
+
+-   **Hospital IDs with leading zeros** (for example `010001`) become
+    `10001` if read as numbers and stop matching the other dataset.
+    **856 of the 5,435 hospitals** have one. IDs are read as text at
+    every layer, padded to 6 characters, and tested. 164 IDs also
+    contain a letter (for example `01014F`), so the ID can't be a number
+    anyway.
+-   **128,728 rows for other conditions** (sepsis, colonoscopy,
+    cataract surgery and more) are in the Timely and Effective Care
+    file. Only the **32,585 Emergency Department rows** are kept.
+-   **9,911 values reported as "Not Available"** are stored as empty
+    values with an availability flag instead of breaking numeric columns.
+-   **ER volume is a category** (low to very high), not a number. It is
+    kept as a volume group and used to find similar hospitals.
+-   **1,775 hospitals have no emergency department or no ER data.** 934
+    have no emergency services, 202 have emergency services but no ED
+    rows, and 639 have ED rows but no ER volume group. They are flagged
+    in `dim_hospital` and left out of comparisons, not dropped.
+-   **3 peer groups are smaller than 10 hospitals** (Department of
+    Defense hospitals with low, high and very high ER volume). Those 16
+    hospitals are compared within their hospital type instead.
+-   **ER measures use different reporting periods:** EDV and OP_22
+    cover January-December 2024, and OP_18a-d and OP_23 cover
+    January-December 2025. Each measure keeps its own dates in
+    `dim_reporting_period`.
+
+Counts come from the validated run. The dbt tests confirm these rules
+on every run.
+
+## Repository Structure
+
+``` text
+CMS-Hospital-Performance-Platform/
+├── docker-compose.yaml          # Airflow in Docker
+├── .env.example                 # Safe environment-variable template
+├── pyproject.toml               # Python package and dev tools
+├── SETUP_GUIDE.md               # AWS, Snowflake, Airflow, and Power BI setup
+├── RUNBOOK.md                   # Detect and fix problems
+├── run_commands.txt             # Useful commands
+├── .github/workflows/ci.yml     # ruff + pytest + dbt parse
+├── airflow/
+│   ├── Dockerfile               # Airflow image, providers, dbt in its own venv
+│   └── dags/cms_pipeline.py     # The cms_hospital_pipeline DAG
+├── snowflake/
+│   ├── 01_setup_account.sql     # Warehouse, database, role, service user, monitor
+│   ├── 02_storage_integration.sql   # S3 storage integration
+│   ├── 03_stage_and_raw_tables.sql  # File format, stage, RAW and load-state tables
+│   └── 04_validation_queries.sql    # Read-only checks to run by hand
+├── aws/                         # IAM read, trust, and writer policies
+├── src/cms_platform/
+│   ├── ingest/
+│   │   ├── check_updates.py     # Catalog dates vs RAW.CMS_LOAD_STATE
+│   │   ├── download.py          # Catalog metadata + file download
+│   │   ├── standardize_ed.py    # Emergency Department rows (pandas)
+│   │   ├── loader.py            # Config-driven validation -> data/bronze/
+│   │   └── validate.py          # Validation rules
+│   ├── config/sources/          # cms_hospital_info.yml, cms_ed.yml
+│   └── common/                  # settings, Snowflake connection, logging, errors
+├── dbt/
+│   ├── models/
+│   │   ├── staging/             # Typed, cleaned sources
+│   │   ├── intermediate/        # ER summary, peer groups
+│   │   └── marts/               # Star schema + 3 answer tables
+│   ├── seeds/measure_reference.csv
+│   └── macros/                  # Schema naming
+├── tests/                       # pytest: loader, standardize, update check
+├── scripts/
+│   └── generate_snowflake_keypair.py
+├── keys/                        # Private key lives here (git-ignored)
+├── docs/                        # Architecture diagrams and dashboard screenshots
+└── powerbi/                     # Power BI report
 ```
 
-The ingestion system uses one loader for both datasets. The YAML configuration files define things such as data types, validation rules, and output locations.
+## Getting Started
 
-dbt uses **DuckDB by default**, so the entire warehouse can be built locally without credentials.
+The complete setup instructions are in
+[`SETUP_GUIDE.md`](SETUP_GUIDE.md). The main steps are:
 
-Snowflake is also documented as an alternative database. The main models after the staging layer are designed to work with either warehouse.
+1.  **Install the Python packages:**
 
----
+    ``` bash
+    pip install -e ".[dev]"
+    ```
 
-# Main Finding
+2.  **Configure Snowflake:** Generate the key pair with
+    `scripts/generate_snowflake_keypair.py`, then run
+    `snowflake/01_setup_account.sql`.
 
-The project compares Emergency Department boarding time with the hospital's HVBP Total Performance Score (TPS).
+3.  **Prepare AWS and connect it to Snowflake:** Create the bucket, the
+    writer user and the read role from the files in `aws/`, then run
+    `snowflake/02_storage_integration.sql` and
+    `snowflake/03_stage_and_raw_tables.sql`.
 
-There is no CMS measure specifically called "boarding time." This project uses **OP_18d**, which measures the median number of minutes before a patient is transferred to another facility, as a proxy for boarding time.
+4.  **Configure environment variables:** Copy `.env.example` to `.env`
+    and enter your own AWS, Snowflake and Airflow settings. Keep `.env`
+    private and do not commit it.
 
-Hospitals were divided into four groups based on their boarding time:
-
-| Group | Average Boarding Time | Average TPS | Hospitals |
-|---|---:|---:|---:|
-| Q1 — Fastest | 233 min | 33.07 | 270 |
-| Q2 | 301 min | 33.36 | 271 |
-| Q3 | 360 min | 33.96 | 270 |
-| Q4 — Slowest | 489 min | 31.78 | 268 |
-
-The Spearman correlation was:
-
-**ρ = −0.0254, p = 0.40**
-
-This means there was **no meaningful relationship** between ED boarding time and the overall HVBP Total Performance Score in FY2026.
-
-The average TPS was relatively flat across the groups:
-
-**33.1 → 33.4 → 34.0 → 31.8**
-
-So the data does not show that hospitals with longer ED boarding times necessarily have lower or higher HVBP scores.
-
-This is a reasonable finding because ED throughput is not directly one of the HVBP scoring categories.
-
-The analysis includes **1,079 hospitals** that had both metrics available.
-
-> This is a correlation analysis using one fiscal year of data. It does not prove that ED performance causes changes in reimbursement.
-
-Run the analysis with:
-
-```bash
-python -m cms_platform.analysis.ed_hvbp_finding
-```
-
-Run this after completing the dbt build.
-
----
-
-# Data Model
-
-The project uses a star-schema style data model.
-
-### `dim_hospital`
-
-Contains one row for each hospital CCN found in either dataset.
-
-It also shows whether the hospital appears in:
-
-- HVBP data
-- ED data
-
-This makes it possible to see missing coverage instead of automatically removing hospitals through an inner join.
-
-### `dim_measure`
-
-Contains the measures from both datasets:
-
-- 7 Emergency Department measures
-- 5 HVBP domain/total scores
-
-It also stores:
-
-- Measure domain
-- Whether higher or lower values are better
-- Unit of measurement
-
-### `dim_fiscal_period`
-
-Contains fiscal-year information.
-
-The model is designed to support different performance periods and lag years.
-
-The current project contains only FY2026 HVBP data, so the lag structure cannot yet be demonstrated across multiple years.
-
-The ED reporting periods come directly from the data:
-
-- EDV / OP_22 → calendar year 2024
-- OP_18a–d / OP_23 → approximately July 2024 through June 2025
-
-### Fact Tables
-
-The project contains:
-
-- `fact_ed_measure`
-- `fact_hvbp_domain_score`
-- `fact_hvbp_performance`
-
-These store hospital-level measurements and scores.
-
-### `mart_ed_performance_vs_hvbp`
-
-This is the main analysis table.
-
-It combines:
-
-- ED measures
-- HVBP total score
-- HVBP domain scores
-- Boarding-time rankings
-- Hospital peer information
-
----
-
-# Boarding Time Measure
-
-CMS does not provide a measure literally named "boarding time" in this dataset.
-
-This project uses:
-
-**OP_18d — median minutes before transfer to another facility**
-
-as a boarding-time proxy.
-
-The reason is that patients waiting for transfer to another facility are effectively waiting in the ED for their next placement.
-
-This is a **project modeling decision**, not an official CMS definition.
-
----
-
-# Synthetic Financial Estimate
-
-The field:
-
-```text
-estimated_dollar_impact_synthetic
-```
-
-is **not actual CMS payment data**.
-
-It is a project assumption based on:
-
-1. HVBP Total Performance Score quartiles
-2. The actual FY2026 score distribution
-3. An assumed $10 million Medicare base revenue per hospital
-
-The value is clearly labeled as synthetic and is never presented as an actual payment amount.
-
-The field:
-
-```text
-payment_adjustment_factor
-```
-
-is currently `null`.
-
-It exists so that the real CMS payment adjustment factor can be added later without changing the database structure.
-
----
-
-# Data Limitations
-
-There are several important limitations.
-
-### 1. Only one HVBP fiscal year
-
-The project currently uses FY2026 data.
-
-A multi-year analysis will require additional HVBP years.
-
-### 2. ED data is limited
-
-The IQR data currently includes:
-
-- EDV
-- OP_18a
-- OP_18b
-- OP_18c
-- OP_18d
-- OP_22
-- OP_23
-
-Other IQR measures are not included.
-
-### 3. Real payment adjustment data is not included
-
-The actual CMS payment adjustment factor is not loaded.
-
-Instead:
-
-```text
-payment_adjustment_factor = null
-```
-
-and the synthetic estimate is clearly labeled as an assumption.
-
-### 4. Some fiscal-period dates are approximate
-
-The exact CMS performance periods for some HVBP domains are not reproduced in this project.
-
-### 5. Boarding time is a proxy
-
-OP_18d is being used as a proxy for boarding time. It is not an official CMS boarding-time metric.
-
-### 6. The analysis is correlational
-
-The analysis uses one fiscal year and does not establish causation.
-
-It does **not** show that ED performance causes reimbursement changes.
-
----
-
-# Engineering
-
-## Fixing the CCN Bug
-
-One important bug was found and fixed in the original data pipeline.
-
-CMS hospital IDs are called **CCNs** and should contain six characters.
-
-For example:
-
-```text
-010001
-```
-
-The original loader used:
-
-```python
-pd.read_csv()
-```
-
-without specifying the data type.
-
-Because CMS provided the ID as:
-
-```text
-010001
-```
-
-Pandas interpreted it as a number:
-
-```text
-10001
-```
-
-The leading zero was lost.
-
-This caused hospital IDs to stop matching the six-character CCNs in the other dataset.
-
-### The Fix
-
-The project protects the CCN in three places.
-
-**1. During ingestion**
-
-The loader reads the hospital ID as a string instead of a number.
-
-```text
-dtype_hint: str
-```
-
-This prevents the leading zero from being removed.
-
-**2. During Bronze-layer reading**
-
-DuckDB also reads the CCN as a `VARCHAR`.
-
-**3. During dbt staging**
-
-The staging models use:
-
-```sql
-LPAD(ccn, 6, '0')
-```
-
-This adds the missing leading zero if necessary.
-
-This gives the project multiple layers of protection against the same problem.
-
----
-
-# Testing the Bug Fix
-
-The tests verify that the CCN remains correct.
-
-For example:
-
-```text
-010001
-```
-
-must remain:
-
-```text
-010001
-```
-
-rather than becoming:
-
-```text
-10001
-```
-
-Tests include:
-
-```text
-test_ccn_leading_zero_survives_naive_pandas_read_when_dtype_forced
-```
-
-and:
-
-```text
-test_full_ingest_path_preserves_ccn
-```
-
-The dbt model also checks that every CCN contains exactly six characters.
-
----
-
-# Impact of the Bug Fix
-
-After fixing the CCN issue:
-
-**2,451 of the 2,455 HVBP hospitals** were successfully matched with hospitals in the ED dataset.
-
-The ED dataset contains approximately **4,660 hospitals**.
-
-Before the fix, IDs such as:
-
-```text
-10001
-```
-
-could not correctly match:
-
-```text
-010001
-```
-
-The improved overlap demonstrates that the bug had a real impact on the data pipeline.
-
----
-
-# Config-Driven Data Ingestion — a Design Decision
-
-Instead of creating a separate ingestion script for every dataset, the project uses one loader:
-
-```text
-ingest/loader.py
-```
-
-driven entirely by two YAML configs:
-
-```text
-config/sources/cms_hvbp.yml
-config/sources/cms_iqr.yml
-```
-
-This is called out explicitly as a design decision because HVBP and IQR are not the same shape of problem — a single loader handling both is the interesting part, not an incidental convenience:
-
-- **HVBP** is one flat CMS export: a single CSV, a single table, `source:` + `file:`/`output:` at the top level of the YAML.
-- **IQR** is two related tables (`hospital` and `measures`) produced by a separate PySpark job (`transform/spark_jobs.py`) that filters a much larger raw extract down to the Emergency Department slice before this loader ever sees it. Its config uses a `tables:` block, one sub-config per output table, each with its own schema and validation rules.
-
-Both configs are still interpreted by the exact same `load_source()` / `load_table()` code path: `load_source()` checks for a `tables:` key and treats a single-table config as a `tables:` block of one, so the branch between "one table" and "many tables" lives entirely in the YAML shape, not in a per-dataset code branch. The loader itself doesn't know or care whether it's ingesting HVBP or IQR — it only knows how to interpret the shared config schema: `column_map`, `schema` (with `dtype_hint`, `required`, `min`/`max`), `is_ccn`, and `validation` (`unique`, `not_null`, `row_count_min`). Adding a third CMS dataset is a new YAML file, not a new ingestion script.
-
-The configuration files define:
-
-- Data types (including `dtype_hint: str`, which is what fixes the CCN leading-zero bug — see below)
-- Required fields
-- Minimum and maximum values
-- Validation rules (`unique`, `not_null`, `row_count_min`)
-- Output locations
-
-This replaces separate, dataset-specific ingestion scripts with one reusable, config-driven ingestion system — the tradeoff being that the YAML schema itself has to be expressive enough to describe genuinely different table shapes, which is why it supports both a flat single-table config and a `tables:` block.
-
----
-
-# dbt
-
-The dbt pipeline follows:
-
-```text
-Staging
-   ↓
-Intermediate
-   ↓
-Marts
-```
-
-The project uses dbt tests such as:
-
-- `unique`
-- `not_null`
-- `accepted_values`
-- `unique_combination_of_columns`
-- `expression_is_true`
-- `relationships`
-
-There are currently:
-
-**54 dbt tests**
-
-and they pass successfully with:
-
-```bash
-dbt build
-```
-
-DuckDB is the default database and does not require credentials.
-
----
-
-# Python Tests
-
-The project also contains **20 pytest tests**.
-
-They cover:
-
-- Loader behavior
-- Data validation
-- CCN handling
-- API behavior
-- API integration
-
-The API tests use a small test DuckDB database rather than requiring a complete production database.
-
-Run:
-
-```bash
-pytest
-```
-
----
-
-# CI Pipeline
-
-GitHub Actions runs automatically on every push.
-
-The CI pipeline checks:
-
-```text
-ruff check
-     ↓
-Data loader
-     ↓
-pytest
-     ↓
-dbt deps
-     ↓
-dbt build
-     ↓
-API smoke test
-```
-
-This helps make sure that code changes do not break the ingestion pipeline, database models, tests, or API.
-
----
-
-# API
-
-The project provides a **FastAPI read API**.
-
-The API includes:
-
-- Async request handlers
-- Pydantic request/response models
-- Structured JSON logs
-- Request IDs
-- Request duration tracking
-- RFC 7807 structured error responses
-- Cursor (keyset) pagination
-- Whitelisted filtering and sorting
-- ETag / conditional GET (`If-None-Match` → `304`)
-- TTL caching
-- API-key authentication
-- `/healthz` and `/readyz` probes
-- OpenAPI examples on every schema (see `/docs`)
-
-Authentication uses:
-
-```text
-X-API-Key
-```
-
-There is no `/predict` endpoint because the project does not contain an ML model.
-
-### Available Endpoints
-
-```text
-GET /healthz
-GET /readyz
-
-GET /hospitals?state=NY&sort=-total_performance_score&limit=50&cursor=...
-
-GET /hospitals/{ccn}
-
-GET /hospitals/{ccn}/peers
-```
-
-Example:
-
-```bash
-curl -H "X-API-Key: dev-local-key" \
-http://localhost:8000/hospitals/010001
-```
-
-Example response:
-
-```json
-{
-  "ccn": "010001",
-  "hospital_name": "SOUTHEAST HEALTH MEDICAL CENTER",
-  "city": "DOTHAN",
-  "state": "AL",
-  "present_in_ed": true,
-  "present_in_hvbp": true,
-  "total_performance_score": 32.17,
-  "synthetic_tier_label": "Average",
-  "estimated_dollar_impact_synthetic": 0.0,
-  "payment_adjustment_factor": null,
-  "measures": [
-    {
-      "measure_id": "OP_18a",
-      "reported_value": 218.0,
-      "unit": "minutes",
-      "direction": "lower_is_better"
-    }
-  ]
-}
-```
-
-Other examples:
-
-```bash
-curl -H "X-API-Key: dev-local-key" \
-"http://localhost:8000/hospitals?state=AL&sort=-total_performance_score&limit=5"
-
-curl -H "X-API-Key: dev-local-key" \
-http://localhost:8000/hospitals/010001/peers
-```
-
----
-
-## API Contract
-
-Every endpoint in this API follows the same set of rules. This section names them explicitly so the contract is a documented decision, not an implicit convention someone has to reverse-engineer from the code.
-
-### Errors are RFC 7807 (`application/problem+json`), everywhere
-
-Every error response — auth failure, bad query parameter, not-found, unhandled exception — has the exact same shape:
-
-```json
-{
-  "type": "https://cms-platform.dev/problems/hospital-not-found",
-  "title": "Hospital Not Found",
-  "status": 404,
-  "detail": "No hospital found for CCN '999999'.",
-  "instance": "/hospitals/999999",
-  "request_id": "b3f1c2e4-9a3b-4b8b-9c1a-1e2f3a4b5c6d"
-}
-```
-
-- `type` / `title` are fixed per problem kind (see `api/problem.py`); `type` is a documentation URI, not something the client needs to fetch — RFC 7807 §3.1 explicitly allows that.
-- `detail`, `instance`, and `request_id` vary per occurrence. `request_id` is a documented extension member (RFC 7807 §3.2 permits extensions) and matches the `X-Request-ID` response header and the structured log line for that request, so a single ID ties a client-visible error to a server log entry.
-- This is implemented as one thing: every custom exception (`HospitalNotFoundError`, `InvalidQueryParameterError`, `InvalidCursorError`), FastAPI's own `RequestValidationError` and `HTTPException`, and the catch-all `Exception` handler all route through the same `problem_response()` helper in `api/problem.py`. There is exactly one place that builds an error body.
-
-### Filtering and sorting go through a whitelist, not string interpolation
-
-`GET /hospitals` accepts `state`, `ed_volume_category`, `synthetic_tier_label` as filters and a `sort` parameter (e.g. `sort=-total_performance_score` for descending). None of those values are ever spliced into SQL directly. `api/query_params.py` holds two fixed dicts — `ALLOWED_FILTERS` and `ALLOWED_SORT_FIELDS` — mapping a public query-param key to the actual column name. A request's `sort`/filter *keys* are looked up in that dict; if the key isn't present, the request fails with a `400 invalid-query-parameter` problem before any SQL is built. Only the whitelist's *own* value (never the raw query string) is spliced into the SQL string as a column identifier — the one place DuckDB can't accept a bound parameter. Every filter *value* is passed as a bound parameter, never interpolated. Adding a new filterable or sortable column is a one-line addition to a dict, not a new code path.
-
-### List pagination is cursor-based (keyset), not offset/limit
-
-`GET /hospitals` returns:
-
-```json
-{
-  "data": [ { "ccn": "010001", "...": "..." } ],
-  "pagination": { "limit": 50, "next_cursor": "eyJ2IjoxLCJmIjoiY2NuIiwi...", "has_more": true }
-}
-```
-
-`next_cursor` is an opaque, base64-encoded token carrying the sort field, direction, and the last row's sort value + CCN tiebreaker. The next page is fetched with `?cursor=<next_cursor>` using the *same* `sort` and filters — a cursor issued for one sort order is rejected (`400 invalid-cursor`) if replayed against a different one. This was chosen over `offset`/`limit` deliberately: offset pagination re-scans and can skip or repeat rows when the underlying mart is rebuilt between page requests (`dbt build` reruns), while a keyset cursor is stable against that — the next page starts strictly after the last row's key, not the Nth row from the top, and does not require or expose an expensive `total` count.
-
-Two sortable columns (`total_performance_score`, `ed_boarding_time_minutes`) are nullable, because `mart_ed_performance_vs_hvbp` is built with left joins and not every hospital has both an ED and an HVBP record. NULLs are ordered last in both sort directions, and the keyset predicate branches explicitly on whether the cursor's last row was itself in that NULL bucket, rather than trusting a single row-value comparison across a NULL boundary — a naive `(col, ccn) > (?, ?)` comparison silently drops every remaining row once either side is NULL. Pagination completeness across that NULL boundary, in both directions, is proven by `test_list_hospitals_pagination_is_complete_with_nullable_sort_field`, not just asserted.
-
-### Conditional GET: ETag + `If-None-Match` → `304`
-
-`GET /hospitals`, `GET /hospitals/{ccn}`, and `GET /hospitals/{ccn}/peers` all compute a strong ETag (a SHA-256 hash over the canonical JSON body) and set it as a response header. A request that sends back `If-None-Match: <etag>` for an unchanged resource gets `304 Not Modified` with an empty body and the same `ETag` header — no serialization, no body over the wire. Because the API sits in front of a DuckDB file that only changes when `dbt build` reruns, this is exact, not approximate: identical query → identical bytes → identical ETag.
-
-`list_cache`/`hospital_cache` sit in front of the ETag computation with a 30–60 second TTL and no invalidation hook on `dbt build`, so for up to that TTL window after a rebuild the API can serve a stale cached body (and a stale ETag to match it) rather than the freshly built row — a known, accepted staleness window, not a bug worth building cache invalidation to close.
-
-### `/healthz` vs `/readyz`
-
-- `GET /healthz` — liveness. Always `200` if the process can accept requests. Never touches DuckDB.
-- `GET /readyz` — readiness. `200` only if the DuckDB warehouse file exists and is queryable; `503` (RFC 7807 body) otherwise. This is the one a container orchestrator or load balancer should gate traffic on.
-
-### OpenAPI examples
-
-Every Pydantic response model (`ProblemDetail`, `HospitalProfile`, `HospitalListResponse`, `PeerComparison`, `ReadyzResponse`, ...) carries a `json_schema_extra["examples"]` entry, so `/docs` and `/openapi.json` show real example payloads for every endpoint and every documented error response, not just the bare schema.
-
-Invalid API keys return a structured `401` problem. Unknown hospital CCNs return a structured `404` problem. Unrecognized filter/sort fields return a structured `400` problem.
-
----
-
-# Running the Project
-
-## Option 1: Run Locally
-
-Install the project:
-
-```bash
-pip install -e ".[dev]"
-```
-
-Run the data ingestion:
-
-```bash
-python -m cms_platform.ingest.loader
-```
-
-Build the dbt warehouse:
-
-```bash
-cd dbt
-dbt deps --profiles-dir .
-dbt build --profiles-dir .
-cd ..
-```
-
-Start the API:
-
-```bash
-uvicorn cms_platform.api.main:app --reload
-```
-
----
-
-# Option 2: Run with Docker
-
-The project also supports Docker Compose.
-
-```bash
-docker compose up
-```
-
-Docker will:
-
-1. Run the data loader
-2. Build the dbt warehouse
-3. Store the database in a shared volume
-4. Start the API
-
-This means the project can be started from a clean clone without manually running each step.
-
----
-
-# Useful Commands
-
-Run the analysis:
-
-```bash
-python -m cms_platform.analysis.ed_hvbp_finding
-```
-
-Run tests:
-
-```bash
-pytest
-```
-
-Run linting:
-
-```bash
-ruff check src tests
-```
-
----
-
-# Dashboards
-
-The project includes Power BI dashboards built from:
-
-```text
-mart_ed_performance_vs_hvbp
-```
-
-and the HVBP financial marts.
-
-The Power BI file is:
-
-```text
-powerbi/healthcare.pbix
-```
-
-Dashboard exports are stored in:
-
-```text
-exports/
-```
-
-The dashboard is intentionally kept simple because the main focus of the project is the data platform underneath it.
-
----
-
-# What This Project Demonstrates
-
-This project demonstrates four main areas:
-
-### Data Engineering
-
-- PySpark
-- dbt
-- Config-driven ingestion
-- Data validation
-- Data lineage
-- DuckDB
-- Snowflake-ready architecture
-
-### Backend Engineering
-
-- FastAPI
-- Async APIs
-- Pydantic
-- API authentication
-- Structured errors
-- Caching
-- Docker
-- CI/CD
-- Automated testing
-
-### Problem Solving
-
-A real CCN data-quality bug was found, investigated, and fixed across multiple layers of the pipeline.
-
-### Healthcare Data
-
-The project works with real CMS hospital performance data and combines:
-
-- HVBP performance
-- ED throughput
-- Hospital information
-- Hospital peer comparisons
-
----
-
-## In Simple Terms
-
-The project takes **two different CMS hospital datasets**, cleans and validates them, makes sure hospitals can be matched correctly, stores the information in a structured database, and exposes the data through an API and dashboard.
-
-The main analysis asks:
-
-> **Do hospitals with longer ED boarding times have worse HVBP performance?**
-
-For FY2026, the answer from this dataset is:
-
-> **No meaningful relationship was found.**
-
-The project is therefore primarily a **data engineering + backend platform**, with an analysis layer on top of it — not an ML prediction system.
+5.  **Start Airflow:**
+
+    ``` bash
+    docker compose up -d --build
+    ```
+
+6.  **Run the pipeline:** Open <http://localhost:8080>, unpause the
+    `cms_hospital_pipeline` DAG and trigger it.
+
+The DAG is scheduled monthly. It can stay paused when you are not
+running the pipeline.
+
+## Pipeline Implementation
+
+### 1. Check for updates (`check_for_updates`)
+
+`check_updates.py` reads each dataset's record from the CMS catalog
+(`https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/<id>`)
+and compares its `modified` date with the latest one in
+`RAW.CMS_LOAD_STATE`. If either dataset is newer, or nothing was loaded
+yet, the run continues and both datasets are reloaded, so they always
+come from the same CMS refresh. Otherwise every later task is skipped,
+not failed. The DAG parameter `force_reload` runs the pipeline anyway.
+
+### 2. Download (`download_cms_files`)
+
+`download.py` streams both CSV files from the catalog's `downloadURL` to
+`data/raw/`. The links come from the catalog on every run, because CMS
+changes them with each release.
+
+### 3. Standardize the ER rows (`standardize_ed`)
+
+`standardize_ed.py` reads the Timely and Effective Care file as text,
+keeps the "Emergency Department" rows, pads hospital IDs to 6
+characters, turns minute and percentage scores into numbers ("Not
+Available" becomes empty with `score_available = False`), keeps the EDV
+volume group as text, and converts dates to `YYYY-MM-DD`.
+
+### 4. Validate (`validate_and_land`)
+
+`loader.py` checks both files against their YAML configs in
+`config/sources/`: expected columns, types, required fields, unique keys,
+value ranges and a minimum row count. Hospital IDs are read as text at
+read time. If any check fails, the task fails and nothing is written to
+`data/bronze/`, so invalid data never reaches S3.
+
+### 5. Upload to S3 (`upload_to_s3`)
+
+The two validated files are uploaded to
+`s3://<BUCKET_NAME>/raw/<table>/date=<YYYY-MM-DD>/<table>.csv` by an IAM
+user that can only write under `raw/`.
+
+### 6. Load into Snowflake (`load_raw`)
+
+For each table, `TRUNCATE` and then `COPY INTO` from that run's date
+folder, adding `SOURCE_FILE` and `LOADED_AT` to every row, with
+`ON_ERROR = 'ABORT_STATEMENT'`. Truncating also clears Snowflake's load
+history for the table, so re-running the DAG reloads cleanly.
+
+### 7. Build the models (`dbt_build`)
+
+`dbt deps`, `dbt source freshness` (warns if RAW is older than 120
+days), then `dbt build`, which builds every model and runs every test.
+
+### 8. Record the load (`record_load_state`)
+
+One row per dataset goes into `RAW.CMS_LOAD_STATE` with the CMS
+`modified` date just loaded. This runs last, only after everything
+succeeded.
+
+## Validation Results
+
+The project was run end to end on the full CMS files. The validated run
+included:
+
+-   **CMS release:** Hospital General Information `modified`
+    2026-10-26; Timely and Effective Care -- Hospital `modified`
+    2026-10-19.
+-   **161,313 rows** read from Timely and Effective Care: **32,585
+    Emergency Department rows** kept, 128,728 rows for other conditions
+    dropped.
+-   **4,655 hospitals** are in both datasets; 780 are in Hospital
+    General Information only.
+-   **3,660 hospitals compared** with similar hospitals, in 8 peer
+    groups: Critical Access Hospitals · low (1,008), Acute Care
+    Hospitals · medium (830), · very high (669), · low (566), · high
+    (525), Critical Access Hospitals · medium (33), Acute Care --
+    Department of Defense · medium (13), and Acute Care -- Department
+    of Defense (16 hospitals in the type-only fallback group of 29).
+-   **All 73 dbt tests passed**, and source freshness passed for both
+    RAW tables.
+-   **First DAG run:** all 8 tasks succeeded and recorded one
+    `CMS_LOAD_STATE` row per dataset.
+-   **Second DAG run:** skipped after `check_for_updates`, because CMS
+    had not changed either dataset.
+-   **`force_reload` run:** identical row counts in every table.
+
+| Layer | Table | Rows |
+|---|---|---|
+| RAW | `CMS_HOSPITAL_INFO` | 5,435 |
+| RAW | `CMS_ED_MEASURES` | 32,585 |
+| MARTS | `DIM_HOSPITAL` | 5,435 |
+| MARTS | `DIM_MEASURE` | 7 |
+| MARTS | `DIM_REPORTING_PERIOD` | 7 |
+| MARTS | `FACT_ED_MEASURE` | 32,585 |
+| MARTS | `MART_ER_TIME_VS_PEERS` | 15,653 |
+| MARTS | `MART_ER_TIME_BY_STATE` | 259 |
+| MARTS | `MART_ER_TIME_BY_HOSPITAL_TYPE` | 151 |
+
+`snowflake/04_validation_queries.sql` reproduces these numbers.
+
+## Limitations
+
+-   **Time in the ER, not time waiting:** OP_18 measures the time from
+    arrival to departure, not the wait before being seen by a clinician.
+-   **Hospital medians, not visits:** every value is a hospital's median
+    over the year, so individual visits and their spread are not
+    visible.
+-   **One reporting period:** one CMS release is loaded at a time (ER
+    times for 2025), so there is no trend over time yet.
+-   **Where, not why:** the data shows *where* hospitals are slower, not
+    *why*. There is no staffing, bed or boarding data.
+-   **Simple peer groups:** similar hospitals are defined by hospital
+    type and ER volume only, not by case mix, teaching status or region.
+-   **Extreme values are kept as reported:** two hospitals report more
+    than 24 hours for mental health patients (OP_18c) and three for
+    transferred patients (OP_18d). They count in the medians but can
+    dominate the "largest gap" for those measures.
+-   **Star rating not used:** the CMS overall star rating is shown in
+    `dim_hospital` but not used in any finding, because it already
+    includes some ER timeliness measures.
+
+## What I'd Do Next
+
+-   Load earlier CMS releases to track ER times over time.
+-   Add bed count or staffing data to explain *why* some hospitals are
+    slower than similar hospitals.
+
+## Final Deliverables
+
+-   An Airflow DAG that checks the CMS catalog, downloads only new data,
+    validates it, lands it in S3, loads Snowflake, and builds dbt.
+-   One-time Snowflake setup scripts and least-privilege AWS policies.
+-   A config-driven loader with YAML source configs and pytest tests.
+-   dbt staging, intermediate and mart models: a star schema and three
+    answer tables, with 73 tests.
+-   A Power BI report (`powerbi/`) with screenshots in
+    `docs/screenshots/`.
+-   Setup documentation and an operations runbook.
+
+## Author
+
+**Hariharan Nadanasabapathi**

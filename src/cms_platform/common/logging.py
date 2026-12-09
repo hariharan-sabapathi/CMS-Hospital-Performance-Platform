@@ -1,4 +1,4 @@
-"""Structured JSON logging shared by the ingestion pipeline and the API."""
+"""Structured JSON logging shared by the ingestion steps."""
 
 from __future__ import annotations
 
@@ -17,9 +17,6 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
-        for key in ("request_id", "path", "status_code", "duration_ms"):
-            if hasattr(record, key):
-                payload[key] = getattr(record, key)
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)
         return json.dumps(payload)

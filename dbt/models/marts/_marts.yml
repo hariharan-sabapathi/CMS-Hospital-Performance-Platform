@@ -2,137 +2,183 @@ version: 2
 
 models:
   - name: dim_hospital
-    description: One row per hospital seen in either source (HVBP or ED throughput), with coverage flags rather than an inner join.
-    tests:
+    description: >
+      One row per hospital ID in either dataset, with hospital details, ER
+      volume group, peer group, and coverage flags (no hospital is dropped).
+    data_tests:
       - dbt_utils.expression_is_true:
           arguments:
             expression: "length(ccn) = 6"
     columns:
       - name: hospital_key
-        tests:
+        data_tests:
           - not_null
           - unique
       - name: ccn
-        description: 6-character CMS Certification Number, zero-padded. See README "Fixing the CCN bug".
-        tests:
+        description: 6-character CMS Certification Number (hospital ID), left-padded with zeros.
+        data_tests:
           - not_null
           - unique
-      - name: present_in_hvbp
-        tests:
+      - name: ed_volume_group
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["low", "medium", "high", "very high"]
+      - name: overall_rating
+        description: CMS overall star rating, for reference only. Not used in any comparison.
+      - name: in_hospital_info
+        data_tests:
           - not_null
-      - name: present_in_ed
-        tests:
+      - name: has_ed_data
+        data_tests:
+          - not_null
+      - name: in_peer_comparison
+        data_tests:
           - not_null
 
   - name: dim_measure
+    description: The 7 Emergency Department measures, from the measure_reference seed.
     columns:
       - name: measure_key
-        tests:
+        data_tests:
           - not_null
           - unique
-      - name: source
-        tests:
+      - name: measure_id
+        data_tests:
+          - not_null
+          - unique
+      - name: unit
+        data_tests:
           - accepted_values:
               arguments:
-                values: ["hvbp", "ed_throughput"]
-      - name: direction
-        tests:
-          - accepted_values:
-              arguments:
-                values: ["higher_is_better", "lower_is_better", "not_applicable"]
+                values: ["minutes", "percent", "category"]
 
-  - name: dim_fiscal_period
+  - name: dim_reporting_period
+    description: Each measure's reporting period (start and end date), from the data.
     columns:
-      - name: fiscal_period_key
-        tests:
+      - name: period_key
+        data_tests:
           - not_null
           - unique
+      - name: measure_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_measure')
+                field: measure_id
 
   - name: fact_ed_measure
-    description: One row per hospital x ED measure x reporting period.
+    description: One row per hospital x ER measure.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "length(ccn) = 6"
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [hospital_key, measure_key, period_key]
     columns:
       - name: hospital_key
-        tests:
+        data_tests:
           - not_null
           - relationships:
               arguments:
                 to: ref('dim_hospital')
                 field: hospital_key
       - name: measure_key
-        tests:
+        data_tests:
           - not_null
           - relationships:
               arguments:
                 to: ref('dim_measure')
                 field: measure_key
       - name: period_key
-        tests:
+        data_tests:
           - not_null
           - relationships:
               arguments:
-                to: ref('dim_fiscal_period')
-                field: fiscal_period_key
+                to: ref('dim_reporting_period')
+                field: period_key
 
-  - name: fact_hvbp_domain_score
-    columns:
-      - name: hospital_key
-        tests:
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('dim_hospital')
-                field: hospital_key
-      - name: domain_score
-        tests:
-          - dbt_utils.expression_is_true:
-              arguments:
-                expression: "between 0 and 100"
-              config:
-                where: "domain_score is not null"
-
-  - name: fact_hvbp_performance
-    description: One row per hospital per fiscal year. estimated_dollar_impact_synthetic is a modeling assumption, not a CMS-published figure — see column doc.
-    tests:
+  - name: mart_er_time_vs_peers
+    description: >
+      One row per comparable hospital per measure (OP_18a-d, OP_22): the
+      hospital's value, its peer-group median, the gap, and how many
+      minutes faster it would be if it matched similar hospitals.
+    data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
-            combination_of_columns: [hospital_key, fiscal_year]
+            combination_of_columns: [ccn, measure_id]
     columns:
       - name: hospital_key
-        tests:
+        data_tests:
           - not_null
           - relationships:
               arguments:
                 to: ref('dim_hospital')
                 field: hospital_key
-      - name: total_performance_score
-        tests:
+      - name: measure_key
+        data_tests:
           - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_measure')
+                field: measure_key
+      - name: hospital_value
+        data_tests:
+          - not_null
+      - name: peer_median
+        data_tests:
+          - not_null
+      - name: peer_group_size
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: ">= 1"
+      - name: gap_vs_peers
+        description: Hospital value minus peer-group median. Minutes for OP_18a-d, percentage points for OP_22.
+        data_tests:
+          - not_null
+      - name: minutes_faster_if_matched_peers
+        description: The gap when positive, otherwise 0. OP_18a-d only (NULL for OP_22).
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: ">= 0"
+              config:
+                where: "unit = 'minutes'"
+      - name: rank_in_peer_group
+        description: 1 = shortest time in the peer group.
+        data_tests:
+          - not_null
+
+  - name: mart_er_time_by_state
+    description: One row per state per measure. Median, 25th and 75th percentile, and the share of hospitals slower than their peers.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [state, measure_id]
+    columns:
+      - name: hospitals_compared
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: ">= 1"
+      - name: pct_slower_than_peers
+        data_tests:
           - dbt_utils.expression_is_true:
               arguments:
                 expression: "between 0 and 100"
-      - name: estimated_dollar_impact_synthetic
-        description: >
-          Derived from Total Performance Score quartile tiers (calibrated to
-          the FY2026 score distribution, dbt/seeds/adjustment_tier_reference.csv)
-          against an assumed $10M Medicare base revenue
-          (var: assumed_base_medicare_revenue). This is a modeling assumption
-          for demonstration purposes, NOT a CMS-published payment adjustment
-          figure. Never present it as real payment data.
-      - name: payment_adjustment_factor
-        description: >
-          The real CMS payment adjustment factor (IPPS Final Rule Table
-          16B). Not loaded in this build — see README data limitations.
-          Nullable placeholder so the real figure can be populated later
-          without a schema change.
 
-  - name: mart_ed_performance_vs_hvbp
-    description: >
-      One row per hospital: ED throughput measures alongside HVBP total and
-      domain performance scores, plus within-state and within-ED-volume-peer-group
-      percentile ranks on ED boarding time. Cross-sectional, single fiscal
-      year (FY2026) — no lag applied. See README "Key finding".
+  - name: mart_er_time_by_hospital_type
+    description: ER times by hospital type, at three breakdowns (type, type + ER volume, type + ownership).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [breakdown, hospital_type, ed_volume_group, hospital_ownership, measure_id]
     columns:
-      - name: hospital_key
-        tests:
-          - not_null
-          - unique
+      - name: breakdown
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["hospital type", "hospital type + ER volume", "hospital type + ownership"]

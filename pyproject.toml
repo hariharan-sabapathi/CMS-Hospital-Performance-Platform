@@ -1,28 +1,22 @@
 [project]
 name = "cms-platform"
 version = "1.0.0"
-description = "CMS Hospital Performance Platform — HVBP financial impact and ED throughput, merged into one dbt-modeled star schema behind a read API."
+description = "CMS Hospital Performance Platform: emergency room times by state, hospital type, and similar-hospital peer group."
 requires-python = ">=3.11"
 dependencies = [
     "pandas>=2.0",
     "pyyaml>=6.0",
-    "duckdb>=1.1",
-    "dbt-duckdb>=1.9",
-    "fastapi>=0.115",
-    "uvicorn[standard]>=0.32",
-    "pydantic>=2.7",
+    "requests>=2.31",
+    "cryptography>=42.0",
+    "snowflake-connector-python>=3.10",
 ]
 
 [project.optional-dependencies]
-spark = [
-    "pyspark==4.1.2",
-    "dbt-snowflake==1.11.*",
-]
 dev = [
     "pytest>=8.0",
-    "httpx>=0.27",
-    "ruff>=0.16",
-    "scipy>=1.13",
+    "ruff>=0.6",
+    "dbt-core~=1.12.0",
+    "dbt-snowflake~=1.12.0",
 ]
 
 [build-system]
@@ -32,13 +26,22 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+cms_platform = ["config/sources/*.yml"]
+
 [tool.ruff]
 line-length = 110
 target-version = "py311"
+extend-exclude = ["dbt/dbt_packages", "dbt/target"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+# The repo has an airflow/ folder; the airflow package itself is third-party.
+known-third-party = ["airflow"]
+known-first-party = ["cms_platform"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

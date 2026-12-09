@@ -1,46 +1,37 @@
 """
-Centralized configuration: project root resolution and storage-mode switch.
+Project paths and the two CMS datasets the pipeline reads.
 
-Generalizes repo 4's original `pipelines/config.py` (local vs. S3) to the
-merged platform. Every module resolves paths through this file rather than
-hardcoding them, so the project can be retargeted (new bucket, new local
-layout) by changing environment variables only.
+Every module resolves paths through this file instead of hard-coding them.
+Paths are relative to the project root, so the same code works on a laptop
+and inside the Airflow container (where the project is mounted at
+/opt/airflow/project).
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[3]
 
-STORAGE_MODE = os.environ.get("CMS_STORAGE_MODE", "local").lower()
-S3_BUCKET = os.environ.get("CMS_S3_BUCKET", "cms-hospital-performance-platform")
-
-_LOCAL_ROOTS = {
-    "raw": PROJECT_ROOT / "data" / "raw",
-    "standardized": PROJECT_ROOT / "data" / "standardized",
-    "bronze": PROJECT_ROOT / "data" / "bronze",
-}
+RAW_DIR = PROJECT_ROOT / "data" / "raw"
+STANDARDIZED_DIR = PROJECT_ROOT / "data" / "standardized"
+BRONZE_DIR = PROJECT_ROOT / "data" / "bronze"
 
 SOURCE_CONFIG_DIR = PROJECT_ROOT / "src" / "cms_platform" / "config" / "sources"
 
-DUCKDB_PATH = PROJECT_ROOT / "dbt" / "cms_platform.duckdb"
+# CMS Provider Data Catalog: one metadata record per dataset.
+# The dataset ID is the last part of each dataset page's web address,
+# for example https://data.cms.gov/provider-data/dataset/xubh-q36u
+CMS_METASTORE_URL = "https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/{dataset_id}"
 
-API_KEY = os.environ.get("CMS_API_KEY", "dev-local-key")
-
-
-def get_dir(layer: str) -> Path | str:
-    """Resolve a named storage layer to a local path or s3a:// URI."""
-    if layer not in _LOCAL_ROOTS:
-        raise ValueError(f"Unknown storage layer: {layer!r}. Expected one of {list(_LOCAL_ROOTS)}.")
-
-    if STORAGE_MODE == "s3":
-        return f"s3a://{S3_BUCKET}/{layer}"
-    if STORAGE_MODE == "local":
-        return _LOCAL_ROOTS[layer]
-    raise ValueError(f"Unknown CMS_STORAGE_MODE: {STORAGE_MODE!r}. Expected 'local' or 's3'.")
-
-
-def is_local() -> bool:
-    return STORAGE_MODE == "local"
+# dataset ID -> short name and the file name the loader configs expect in data/raw/
+CMS_DATASETS: dict[str, dict[str, str]] = {
+    "xubh-q36u": {
+        "name": "hospital_general_information",
+        "raw_file": "hospital_general_information.csv",
+    },
+    "yv7e-xc69": {
+        "name": "timely_and_effective_care_hospital",
+        "raw_file": "timely_and_effective_care_hospital.csv",
+    },
+}

@@ -1,0 +1,42 @@
+# =============================================================================
+# cms_ed: Emergency Department measures from Timely and Effective Care -
+# Hospital (CMS dataset yv7e-xc69)
+# =============================================================================
+# Source: https://data.cms.gov/provider-data/dataset/yv7e-xc69
+#
+# The CMS file covers every condition (about 161,000 rows). The step
+# ingest/standardize_ed.py keeps only the "Emergency Department" rows
+# (about 32,600: 7 measures for each of about 4,650 hospitals) and writes
+# data/standardized/ed_measures_standardized.csv, which this config
+# validates before it goes to S3.
+#
+# Measures: EDV (ER volume group), OP_18a-d (median time in the ER, in
+# minutes), OP_22 (% left before being seen), OP_23 (% of stroke patients
+# with brain scan results within 45 minutes).
+#
+# Only the columns listed under `schema` are kept, in this order. That order
+# is the column order of RAW.CMS_ED_MEASURES in Snowflake.
+
+source: cms_ed
+description: Emergency Department measures, one row per hospital per measure.
+file: data/standardized/ed_measures_standardized.csv
+output: data/bronze/cms_ed_measures.csv
+key: [facility_id, measure_id]
+is_ccn: facility_id
+
+schema:
+  facility_id: {type: string, required: true, dtype_hint: str}
+  measure_id: {type: string, required: true}
+  measure_name: {type: string, required: false}
+  start_date: {type: string, required: true}
+  end_date: {type: string, required: true}
+  score_numeric: {type: float, required: false, min: 0}
+  score_raw: {type: string, required: false}
+  score_available: {type: string, required: true}
+  sample_size: {type: string, required: false, dtype_hint: str}
+  footnote: {type: string, required: false, dtype_hint: str}
+
+validation:
+  - unique: [facility_id, measure_id]
+  - not_null: [facility_id, measure_id, start_date, end_date, score_available]
+  - row_count_min: 20000

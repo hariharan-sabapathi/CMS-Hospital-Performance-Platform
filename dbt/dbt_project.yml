@@ -8,27 +8,35 @@ model-paths: ["models"]
 seed-paths: ["seeds"]
 macro-paths: ["macros"]
 test-paths: ["tests"]
-clean-targets: ["target", "dbt_packages"]
+clean-targets: ["target", "dbt_packages", "logs"]
 
 vars:
-  # Bronze CSVs are the output of src/cms_platform/ingest/loader.py, always
-  # relative to this dbt project directory. Override with --vars for other
-  # layouts.
-  bronze_dir: "../data/bronze"
-  # Modeling assumption for the synthetic dollar-impact field — see
-  # models/marts/fact_hvbp_performance.sql and the README data limitations
-  # section. Not a CMS-published figure.
-  assumed_base_medicare_revenue: 10000000
+  # A peer group (hospital type + ER volume group) needs at least this many
+  # hospitals. Smaller groups fall back to hospital type only.
+  peer_group_min_size: 10
 
+# Each layer lands in its own Snowflake schema: STAGING, INTERMEDIATE,
+# MARTS and SEEDS (see macros/generate_schema_name.sql).
 models:
   cms_platform:
     staging:
+      +schema: staging
       +materialized: view
     intermediate:
+      +schema: intermediate
       +materialized: view
     marts:
+      +schema: marts
       +materialized: table
 
 seeds:
   cms_platform:
     +schema: seeds
+    measure_reference:
+      +column_types:
+        measure_id: varchar
+        measure_name: varchar
+        short_name: varchar
+        patient_group: varchar
+        unit: varchar
+        lower_is_better: boolean

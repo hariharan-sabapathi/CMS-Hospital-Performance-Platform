@@ -1,0 +1,29 @@
+version: 2
+
+# RAW tables in Snowflake, filled by the Airflow task load_raw
+# (COPY INTO from the external S3 stage). Every column is VARCHAR;
+# staging models cast the types.
+sources:
+  - name: raw
+    database: "{{ env_var('SNOWFLAKE_DATABASE', 'CMS_DB') }}"
+    schema: RAW
+    config:
+      loaded_at_field: LOADED_AT
+      # CMS updates these datasets a few times a year, and the pipeline only
+      # reloads when CMS publishes new data.
+      freshness:
+        warn_after: {count: 120, period: day}
+    tables:
+      - name: CMS_HOSPITAL_INFO
+        description: Hospital General Information (CMS dataset xubh-q36u), one row per hospital.
+        columns:
+          - name: FACILITY_ID
+            data_tests:
+              - not_null
+              - unique
+      - name: CMS_ED_MEASURES
+        description: Emergency Department rows of Timely and Effective Care - Hospital (CMS dataset yv7e-xc69).
+        columns:
+          - name: FACILITY_ID
+            data_tests:
+              - not_null

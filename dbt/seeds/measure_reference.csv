@@ -1,13 +1,8 @@
-measure_id,measure_name,source,domain,direction,unit
-EDV,Emergency department volume,ed_throughput,Volume,not_applicable,category
-OP_18a,Median time all patients spent in the ED before leaving (arrival to departure),ed_throughput,Time-Based,lower_is_better,minutes
-OP_18b,Median time patients spent in the ED before leaving excluding transfers,ed_throughput,Time-Based,lower_is_better,minutes
-OP_18c,Median time psychiatric/mental health patients spent in the ED,ed_throughput,Time-Based,lower_is_better,minutes
-OP_18d,Median time patients spent in the ED before being transferred to another facility (boarding-time proxy),ed_throughput,Time-Based,lower_is_better,minutes
-OP_22,Percent of patients who left the ED before being seen,ed_throughput,Rate,lower_is_better,percent
-OP_23,Percent of ED head CT scan results meeting timely-review criteria,ed_throughput,Process Compliance,higher_is_better,percent
-HVBP_CLINICAL,HVBP Clinical Outcomes domain score,hvbp,Clinical Outcomes,higher_is_better,points
-HVBP_SAFETY,HVBP Safety domain score,hvbp,Safety,higher_is_better,points
-HVBP_PERSON_COMMUNITY,HVBP Person and Community Engagement domain score,hvbp,Person and Community Engagement,higher_is_better,points
-HVBP_EFFICIENCY,HVBP Efficiency and Cost Reduction domain score,hvbp,Efficiency and Cost Reduction,higher_is_better,points
-HVBP_TPS,HVBP Total Performance Score,hvbp,Total Performance,higher_is_better,points
+measure_id,measure_name,short_name,patient_group,unit,lower_is_better
+EDV,Emergency department volume,ER volume group,All patients,category,
+OP_18a,"Median time in the ER from arrival to departure, all patients",Time in ER: all patients,All patients,minutes,true
+OP_18b,"Median time in the ER from arrival to departure, discharged patients (excludes mental health patients and transfers)",Time in ER: discharged patients,Discharged patients,minutes,true
+OP_18c,"Median time in the ER from arrival to departure, psychiatric/mental health patients",Time in ER: mental health patients,Mental health patients,minutes,true
+OP_18d,"Median time in the ER from arrival to departure, patients transferred to another facility",Time in ER: transferred patients,Transferred patients,minutes,true
+OP_22,Percentage of patients who left the ER before being seen,Left before being seen,All patients,percent,true
+OP_23,Percentage of stroke patients with brain scan results within 45 minutes of arrival,Stroke brain scan within 45 min,Stroke patients,percent,false
