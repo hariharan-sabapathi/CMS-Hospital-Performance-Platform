@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1120" width="1800" height="1120">
+<defs><filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#1d2433" flood-opacity="0.10"/></filter><marker id="ah" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="12" refX="13" refY="6" orient="auto"><path d="M0,0 L14,6 L0,12 Z" fill="#2b2f36"/></marker></defs>
+<rect width="1800" height="1120" fill="#fff"/>
+<text x="45" y="68" font-family="Inter, Arial, sans-serif" font-size="34" font-weight="800" fill="#1d2433" text-anchor="start">CMS Hospital Performance Platform · Data Model</text>
+<text x="45" y="102" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="400" fill="#5b6472" text-anchor="start">Star schema built by dbt in Snowflake (CMS_DB.MARTS). Fact grain: one row per hospital × ER measure.</text>
+<g filter="url(#sh)"><rect x="70" y="170" width="430" height="456" rx="14" fill="#fff" stroke="#e3e7ec"/></g>
+<path d="M70,222 V184 Q70,170 84,170 H486 Q500,170 500,184 V222 Z" fill="#1F3A68"/>
+<text x="88" y="203" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="19" font-weight="700" fill="#fff" text-anchor="start">dim_hospital</text>
+<text x="482" y="203" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffffcc" text-anchor="end">DIMENSION</text>
+<rect x="71" y="232" width="428" height="30" fill="#f7f9fb"/>
+<rect x="86" y="239" width="30" height="17" rx="4" fill="#FFF4D6"/>
+<text x="101" y="252" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="700" fill="#A67C00" text-anchor="middle">PK</text>
+<text x="126" y="252" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="600" fill="#1d2433" text-anchor="start">hospital_id</text>
+<text x="484" y="252" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar(6)</text>
+<text x="126" y="282" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">hospital_name</text>
+<text x="484" y="282" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<rect x="71" y="292" width="428" height="30" fill="#f7f9fb"/>
+<text x="126" y="312" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">city</text>
+<text x="484" y="312" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<text x="126" y="342" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">state</text>
+<text x="484" y="342" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar(2)</text>
+<rect x="71" y="352" width="428" height="30" fill="#f7f9fb"/>
+<text x="126" y="372" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">hospital_type</text>
+<text x="484" y="372" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<text x="126" y="402" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">ownership</text>
+<text x="484" y="402" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<rect x="71" y="412" width="428" height="30" fill="#f7f9fb"/>
+<text x="126" y="432" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">has_emergency_services</text>
+<text x="484" y="432" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">boolean</text>
+<text x="126" y="462" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">overall_rating</text>
+<text x="484" y="462" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">number</text>
+<rect x="71" y="472" width="428" height="30" fill="#f7f9fb"/>
+<text x="126" y="492" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">ed_volume_group</text>
+<text x="484" y="492" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<text x="126" y="522" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">peer_group</text>
+<text x="484" y="522" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<rect x="71" y="532" width="428" height="30" fill="#f7f9fb"/>
+<text x="126" y="552" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">in_hospital_info</text>
+<text x="484" y="552" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">boolean</text>
+<text x="126" y="582" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">has_ed_data</text>
+<text x="484" y="582" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">boolean</text>
+<text x="86" y="612" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5b6472" text-anchor="start">One row per hospital · IDs kept as 6-character text</text>
+<g filter="url(#sh)"><rect x="680" y="300" width="440" height="336" rx="14" fill="#fff" stroke="#e3e7ec"/></g>
+<path d="M680,352 V314 Q680,300 694,300 H1106 Q1120,300 1120,314 V352 Z" fill="#FF694B"/>
+<text x="698" y="333" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="19" font-weight="700" fill="#fff" text-anchor="start">fact_ed_measure</text>
+<text x="1102" y="333" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffffcc" text-anchor="end">FACT</text>
+<rect x="681" y="362" width="438" height="30" fill="#f7f9fb"/>
+<rect x="696" y="369" width="30" height="17" rx="4" fill="#EAF2FD"/>
+<text x="711" y="382" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="700" fill="#1F5FBF" text-anchor="middle">FK</text>
+<text x="736" y="382" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="600" fill="#1d2433" text-anchor="start">hospital_id</text>
+<text x="1104" y="382" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar(6)</text>
+<rect x="696" y="399" width="30" height="17" rx="4" fill="#EAF2FD"/>
+<text x="711" y="412" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="700" fill="#1F5FBF" text-anchor="middle">FK</text>
+<text x="736" y="412" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="600" fill="#1d2433" text-anchor="start">measure_id</text>
+<text x="1104" y="412" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<rect x="681" y="422" width="438" height="30" fill="#f7f9fb"/>
+<rect x="696" y="429" width="30" height="17" rx="4" fill="#EAF2FD"/>
+<text x="711" y="442" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="700" fill="#1F5FBF" text-anchor="middle">FK</text>
+<text x="736" y="442" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="600" fill="#1d2433" text-anchor="start">period_id</text>
+<text x="1104" y="442" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">number</text>
+<text x="736" y="472" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">score_value</text>
+<text x="1104" y="472" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">number</text>
+<rect x="681" y="482" width="438" height="30" fill="#f7f9fb"/>
+<text x="736" y="502" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">score_available</text>
+<text x="1104" y="502" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">boolean</text>
+<text x="736" y="532" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">sample_size</text>
+<text x="1104" y="532" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">number</text>
+<rect x="681" y="542" width="438" height="30" fill="#f7f9fb"/>
+<text x="736" y="562" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">source_file</text>
+<text x="1104" y="562" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<text x="736" y="592" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">loaded_at</text>
+<text x="1104" y="592" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">timestamp</text>
+<text x="696" y="622" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5b6472" text-anchor="start">One row per hospital × ER measure</text>
+<g filter="url(#sh)"><rect x="1300" y="170" width="430" height="246" rx="14" fill="#fff" stroke="#e3e7ec"/></g>
+<path d="M1300,222 V184 Q1300,170 1314,170 H1716 Q1730,170 1730,184 V222 Z" fill="#1F3A68"/>
+<text x="1318" y="203" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="19" font-weight="700" fill="#fff" text-anchor="start">dim_measure</text>
+<text x="1712" y="203" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffffcc" text-anchor="end">DIMENSION</text>
+<rect x="1301" y="232" width="428" height="30" fill="#f7f9fb"/>
+<rect x="1316" y="239" width="30" height="17" rx="4" fill="#FFF4D6"/>
+<text x="1331" y="252" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="700" fill="#A67C00" text-anchor="middle">PK</text>
+<text x="1356" y="252" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="600" fill="#1d2433" text-anchor="start">measure_id</text>
+<text x="1714" y="252" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<text x="1356" y="282" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">measure_name</text>
+<text x="1714" y="282" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<rect x="1301" y="292" width="428" height="30" fill="#f7f9fb"/>
+<text x="1356" y="312" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">patient_group</text>
+<text x="1714" y="312" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<text x="1356" y="342" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">unit</text>
+<text x="1714" y="342" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">minutes / % / group</text>
+<rect x="1301" y="352" width="428" height="30" fill="#f7f9fb"/>
+<text x="1356" y="372" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">lower_is_better</text>
+<text x="1714" y="372" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">boolean</text>
+<text x="1316" y="402" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5b6472" text-anchor="start">7 ER measures · from the measure_reference seed</text>
+<g filter="url(#sh)"><rect x="1300" y="560" width="430" height="246" rx="14" fill="#fff" stroke="#e3e7ec"/></g>
+<path d="M1300,612 V574 Q1300,560 1314,560 H1716 Q1730,560 1730,574 V612 Z" fill="#1F3A68"/>
+<text x="1318" y="593" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="19" font-weight="700" fill="#fff" text-anchor="start">dim_reporting_period</text>
+<text x="1712" y="593" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="700" fill="#ffffffcc" text-anchor="end">DIMENSION</text>
+<rect x="1301" y="622" width="428" height="30" fill="#f7f9fb"/>
+<rect x="1316" y="629" width="30" height="17" rx="4" fill="#FFF4D6"/>
+<text x="1331" y="642" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="700" fill="#A67C00" text-anchor="middle">PK</text>
+<text x="1356" y="642" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="600" fill="#1d2433" text-anchor="start">period_id</text>
+<text x="1714" y="642" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">number</text>
+<text x="1356" y="672" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">measure_id</text>
+<text x="1714" y="672" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<rect x="1301" y="682" width="428" height="30" fill="#f7f9fb"/>
+<text x="1356" y="702" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">start_date</text>
+<text x="1714" y="702" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">date</text>
+<text x="1356" y="732" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">end_date</text>
+<text x="1714" y="732" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">date</text>
+<rect x="1301" y="742" width="428" height="30" fill="#f7f9fb"/>
+<text x="1356" y="762" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="14.5" font-weight="400" fill="#1d2433" text-anchor="start">period_label</text>
+<text x="1714" y="762" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#7a8494" text-anchor="end">varchar</text>
+<text x="1316" y="792" font-family="Inter, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5b6472" text-anchor="start">Each measure&#x27;s own reporting window</text>
+<path d="M500,247.0 C590.0,247.0 590.0,377.0 680,377.0" fill="none" stroke="#8a94a6" stroke-width="2.2"/>
+<text x="510" y="239.0" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F3A68" text-anchor="start">1</text>
+<text x="668" y="369.0" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="700" fill="#E5532F" text-anchor="end">∞</text>
+<path d="M1300,247.0 C1210.0,247.0 1210.0,407.0 1120,407.0" fill="none" stroke="#8a94a6" stroke-width="2.2"/>
+<text x="1290" y="239.0" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F3A68" text-anchor="end">1</text>
+<text x="1132" y="399.0" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="700" fill="#E5532F" text-anchor="start">∞</text>
+<path d="M1300,637.0 C1210.0,637.0 1210.0,437.0 1120,437.0" fill="none" stroke="#8a94a6" stroke-width="2.2"/>
+<text x="1290" y="629.0" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="700" fill="#1F3A68" text-anchor="end">1</text>
+<text x="1132" y="429.0" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="700" fill="#E5532F" text-anchor="start">∞</text>
+<text x="70" y="878" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#1d2433" text-anchor="start">Answer tables built from the star (dbt marts)</text>
+<g filter="url(#sh)"><rect x="70" y="900" width="520" height="110" rx="14" fill="#fff" stroke="#F2B705" stroke-width="2"/></g>
+<text x="90" y="936" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="17" font-weight="700" fill="#1d2433" text-anchor="start">mart_er_time_vs_peers</text>
+<text x="90" y="962" font-family="Inter, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#A67C00" text-anchor="start">Grain: hospital × measure</text>
+<text x="90" y="986" font-family="Inter, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5b6472" text-anchor="start">gap vs peer median · minutes faster if matched</text>
+<g filter="url(#sh)"><rect x="630" y="900" width="520" height="110" rx="14" fill="#fff" stroke="#F2B705" stroke-width="2"/></g>
+<text x="650" y="936" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="17" font-weight="700" fill="#1d2433" text-anchor="start">mart_er_time_by_state</text>
+<text x="650" y="962" font-family="Inter, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#A67C00" text-anchor="start">Grain: state × measure</text>
+<text x="650" y="986" font-family="Inter, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5b6472" text-anchor="start">median · 25th/75th percentile · % slower than peers</text>
+<g filter="url(#sh)"><rect x="1190" y="900" width="520" height="110" rx="14" fill="#fff" stroke="#F2B705" stroke-width="2"/></g>
+<text x="1210" y="936" font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" font-size="17" font-weight="700" fill="#1d2433" text-anchor="start">mart_er_time_by_hospital_type</text>
+<text x="1210" y="962" font-family="Inter, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#A67C00" text-anchor="start">Grain: type × ownership × volume</text>
+<text x="1210" y="986" font-family="Inter, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#5b6472" text-anchor="start">median and percentiles per group</text>
+<line x1="900" y1="636" x2="900" y2="860" stroke="#2b2f36" stroke-width="2.2" marker-end="url(#ah)"/>
+<text x="915" y="676" font-family="Inter, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#5b6472" text-anchor="start">aggregated by dbt</text>
+<text x="70" y="1080" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="400" fill="#5b6472" text-anchor="start">PK = primary key · FK = foreign key · 1 → ∞ = one dimension row to many fact rows</text>
+</svg>
